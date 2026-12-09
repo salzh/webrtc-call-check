@@ -82,6 +82,26 @@ Run it 10 or 20 times and look at the distribution. That number is what you quot
 
 ---
 
+## FAQ / 常见问题
+
+**Zero candidates / 一个候选都没有**
+UDP is blocked or every STUN is unreachable. Try a TURN server, another network, or a TCP transport.
+UDP 被封，或所有 STUN 都不可达。换 TURN、换网络，或改用 TCP 传输。
+
+**Microphone blocked / 麦克风被拒**
+Not a secure context. Use `https://` or `localhost`. System-level mic permission also applies.
+页面不是安全上下文。用 `https://` 或 `localhost`；另外系统层也要允许麦克风。
+
+**Connects then drops / 刚连上就断**
+Usually symmetric NAT without relay, or an ICE restart, or a codec the far end refuses (488).
+多半是对称 NAT 又没有中继，或发生 ICE 重启，或对端不接受该编码（488）。
+
+**Works sometimes / 时好时坏**
+The route is not fixed. Run the series and look at the distribution, not a single result.
+路由不固定。跑连测看分布，别信单次结果。
+
+---
+
 ## Privacy / 隐私
 
 Everything runs in your browser. No request leaves the page except the STUN/TURN lookups you configure yourself. The report stays local until you copy it.
@@ -89,6 +109,18 @@ Everything runs in your browser. No request leaves the page except the STUN/TURN
 全部在浏览器里跑。除了你自己填的 STUN/TURN，不发任何请求。报告只在你本地，直到你复制它。
 
 ---
+
+---
+
+## Maintenance / 维护
+
+This is a tool I use in my own deployments. I fix it when it breaks on something I hit, not on a schedule.
+No roadmap, no promised response time on issues. PRs welcome, may not be merged.
+
+这是我自己部署时用的工具。我遇到问题就顺手修，不按计划推进。
+没有路线图，也不承诺 issue 的响应时间。欢迎 PR，但不一定合并。
+
+唯一的需求来源是真实的调试现场——不是"让项目保持活跃"。
 
 ---
 
