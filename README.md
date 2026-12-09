@@ -90,6 +90,18 @@ Everything runs in your browser. No request leaves the page except the STUN/TURN
 
 ---
 
+---
+
+## Live demo / 在线演示
+
+GitHub Pages, branch deploy — no build step, nothing to compile.
+
+GitHub Pages 分支部署，没有构建步骤：
+
+Settings → Pages → Source: **Deploy from a branch** → `main` / `(root)`.
+
+Then open `https://<account>.github.io/webrtc-call-check/`.
+
 ## License / 许可
 
 MIT. Use it, fork it, ship it inside your own product.
