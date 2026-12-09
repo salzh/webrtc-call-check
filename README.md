@@ -26,7 +26,7 @@ This page checks all five and gives you a report the other side can act on.
 ## Start in 30 seconds / 30 秒开始
 
 ```bash
-git clone <this-repo>
+git clone https://github.com/salzh/webrtc-call-check.git
 cd webrtc-call-check
 python3 -m http.server 8080
 # open http://localhost:8080/
