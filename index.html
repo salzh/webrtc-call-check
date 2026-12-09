@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>WebRTC Call Check · 网页电话自检</title>
+<style>
+:root{
+  --bg:#0d1420;--card:#141d2b;--line:#223044;--tx:#e7eefb;--tx2:#8fa3bd;--tx3:#61748c;
+  --ok:#2ecc8f;--warn:#e6a23c;--bad:#ef5b5b;--pri:#19b36b;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Segoe UI,Roboto,sans-serif}
+.wrap{max-width:820px;margin:0 auto;padding:28px 18px 60px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+h1{margin:0;font-size:26px;letter-spacing:.3px}
+h1 small{display:block;font-size:13px;font-weight:400;color:var(--tx2);margin-top:6px;letter-spacing:0}
+.lang{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#101a28}
+.lang button{border:0;background:transparent;color:var(--tx2);padding:7px 13px;font-size:13px;cursor:pointer;font-family:inherit}
+.lang button.on{background:#1d2b3f;color:#fff}
+.note{margin:14px 0 22px;padding:12px 14px;border-left:3px solid var(--pri);background:#101a28;border-radius:0 8px 8px 0;color:var(--tx2);font-size:13px;line-height:1.65}
+.warnbox{margin:0 0 18px;padding:12px 14px;border-radius:8px;background:#2a1d14;color:#f0b574;font-size:13px;display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 16px 14px;margin-bottom:14px}
+.card h2{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card h2 .dot{width:7px;height:7px;border-radius:50%;background:var(--tx3);flex:0 0 auto}
+.card .sub{margin:0 0 12px;font-size:12.5px;color:var(--tx3)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13.5px}
+.kv .k{color:var(--tx3)}
+.kv .v{color:var(--tx);word-break:break-all}
+button.act{border:0;border-radius:8px;background:var(--pri);color:#fff;padding:9px 18px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+button.act:hover{filter:brightness(1.06)}
+button.act:disabled{opacity:.5;cursor:default}
+button.ghost{background:#1c2a3d;color:var(--tx);border:1px solid var(--line)}
+input,select{background:#0f1826;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:8px 10px;font-size:13.5px;font-family:inherit;min-width:0}
+input[type=text]{width:100%}
+textarea{width:100%;min-height:190px;background:#0f1826;border:1px solid var(--line);color:var(--tx2);border-radius:10px;padding:12px;font:12.5px/1.6 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
+.tag.ok{background:rgba(46,204,143,.14);color:var(--ok)}
+.tag.warn{background:rgba(230,162,60,.15);color:var(--warn)}
+.tag.bad{background:rgba(239,91,91,.15);color:var(--bad)}
+.tag.idle{background:#1b2739;color:var(--tx3)}
+.bar{height:6px;background:#0f1826;border-radius:4px;overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;width:0;background:var(--pri);transition:width .2s}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--tx3);font-weight:500}
+footer{margin-top:26px;font-size:12.5px;color:var(--tx3);text-align:center;line-height:1.8}
+a{color:#5bc7a1}
+.mono{font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>WebRTC Call Check<small data-i18n="tagline">网页电话自检 · 一页看清为什么打不通</small></h1>
+  <div class="lang">
+    <button id="btnZh" class="on" type="button">中文</button>
+    <button id="btnEn" type="button">English</button>
+  </div>
+</header>
+
+<div class="note" data-i18n="intro">
+  麦克风、播放、ICE 候选、NAT 类型、编码、连续测试成功率——点一次全跑一遍。
+  结果可以复制成报告，直接发给同事或客户。
+</div>
+
+<div class="warnbox" id="secureWarn" data-i18n="warnSecure"></div>
+
+<div class="card">
+  <h2><span class="dot"></span><span data-i18n="t_env">环境</span></h2>
+  <p class="sub" data-i18n="s_env">浏览器与运行环境，判断问题时第一个要看的东西。</p>
+  <div class="kv" id="envBox"></div>
+</div>
+
+<div class="card">
+  <h2><span class="dot"></span><span data-i18n="t_mic">麦克风</span><span class="tag idle" id="micTag">—</span></h2>
+  <p class="sub" data-i18n="s_mic">浏览器必须先拿到麦克风权限，否则通话永远是单向的。</p>
+  <div class="row">
+    <button class="act" id="micBtn" data-i18n="btn_mic">检测麦克风</button>
+    <span class="mono" id="micMsg" style="color:var(--tx3)"></span>
+  </div>
+</div>
+
+<div class="card">
+  <h2><span class="dot"></span><span data-i18n="t_play">播放</span><span class="tag idle" id="playTag">—</span></h2>
+  <p class="sub" data-i18n="s_play">能听见才算通。这里会播一声短音，同时检查音频设备是否被静音或占用。</p>
+  <div class="row">
+    <button class="act" id="playBtn" data-i18n="btn_play">播放测试音</button>
+    <span class="mono" id="playMsg" style="color:var(--tx3)"></span>
+  </div>
+</div>
+
+<div class="card">
+  <h2><span class="dot"></span><span data-i18n="t_ice">网络与 ICE</span><span class="tag idle" id="iceTag">—</span></h2>
+  <p class="sub" data-i18n="s_ice">收集候选地址，判断能不能直连、要不要中继。留空则只用公共 STUN。</p>
+  <div class="row" style="flex-direction:column;align-items:stretch">
+    <label class="mono" style="color:var(--tx3);font-size:12.5px" data-i18n="l_stun">STUN 服务器（可多个，逗号分隔）</label>
+    <input type="text" id="stunIn" value="stun:stun.cloudflare.com:3478, stun:stun.l.google.com:19302">
+    <label class="mono" style="color:var(--tx3);font-size:12.5px;margin-top:6px" data-i18n="l_turn">TURN 服务器（可选，含账号密码）</label>
+    <input type="text" id="turnIn" placeholder="turn:your-server:3478 | user | pass">
+  </div>
+  <div class="row">
+    <button class="act" id="iceBtn" data-i18n="btn_ice">跑一次 ICE</button>
+    <span class="mono" id="iceMsg" style="color:var(--tx3)"></span>
+  </div>
+  <div class="kv" id="iceBox" style="margin-top:10px"></div>
+</div>
+
+<div class="card">
+  <h2><span class="dot"></span><span data-i18n="t_series">连续测试</span><span class="tag idle" id="serieTag">—</span></h2>
+  <p class="sub" data-i18n="s_series">单次结果没有意义——路由每次都不一样。连跑多次，看成功率和失败分布。</p>
+  <div class="row">
+    <select id="timesIn">
+      <option value="5">5</option>
+      <option value="10" selected>10</option>
+      <option value="20">20</option>
+    </select>
+    <button class="act" id="serieBtn" data-i18n="btn_series">开始连测</button>
+    <span class="mono" id="serieMsg" style="color:var(--tx3)"></span>
+  </div>
+  <div class="bar"><i id="serieBar"></i></div>
+  <div id="serieTableWrap" style="margin-top:10px"></div>
+</div>
+
+<div class="card">
+  <h2><span class="dot"></span><span data-i18n="t_codec">编码能力</span></h2>
+  <p class="sub" data-i18n="s_codec">发送端支持的音频编码，对不上就会 488。</p>
+  <div id="codecBox" class="mono" style="color:var(--tx2);font-size:12.5px"></div>
+</div>
+
+<div class="card">
+  <h2><span class="dot"></span><span data-i18n="t_report">报告</span></h2>
+  <p class="sub" data-i18n="s_report">复制这段 JSON 发给对方，比“我这儿打不通”有用得多。</p>
+  <textarea id="report" readonly placeholder="—"></textarea>
+  <div class="row">
+    <button class="act ghost" id="copyBtn" data-i18n="btn_copy">复制报告</button>
+    <button class="act ghost" id="runAll" data-i18n="btn_runall">一键全检</button>
+    <span class="mono" id="copyMsg" style="color:var(--tx3)"></span>
+  </div>
+</div>
+
+<footer>
+  <span data-i18n="foot1">单文件、无后端、不上传任何数据。诊断结果只留在你浏览器里。</span><br>
+  <span data-i18n="foot2">NAT 类型为经验推断，不是 RFC 3489 正式判定。</span><br>
+  MIT License · <a href="https://s.erzhongtech.com:4430/c/pbxnew" target="_blank" rel="noopener">Full version / 商业版</a>
+</footer>
+
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- i18n ---------- */
+var T = {
+  zh:{
+    tagline:'网页电话自检 · 一页看清为什么打不通',
+    intro:'麦克风、播放、ICE 候选、NAT 类型、编码、连续测试成功率——点一次全跑一遍。结果可以复制成报告，直接发给同事或客户。',
+    warnSecure:'⚠ 当前不是安全上下文（HTTPS 或 localhost），浏览器会拒绝麦克风。请用 https 打开本页。',
+    t_env:'环境', s_env:'浏览器与运行环境，判断问题时第一个要看的东西。',
+    t_mic:'麦克风', s_mic:'浏览器必须先拿到麦克风权限，否则通话永远是单向的。',
+    t_play:'播放', s_play:'能听见才算通。这里会播一声短音，同时检查音频设备是否被静音或占用。',
+    t_ice:'网络与 ICE', s_ice:'收集候选地址，判断能不能直连、要不要中继。留空则只用公共 STUN。',
+    t_series:'连续测试', s_series:'单次结果没有意义——路由每次都不一样。连跑多次，看成功率和失败分布。',
+    t_codec:'编码能力', s_codec:'发送端支持的音频编码，对不上就会 488。',
+    t_report:'报告', s_report:'复制这段 JSON 发给对方，比“我这儿打不通”有用得多。',
+    btn_mic:'检测麦克风', btn_play:'播放测试音', btn_ice:'跑一次 ICE', btn_series:'开始连测',
+    btn_copy:'复制报告', btn_runall:'一键全检',
+    l_stun:'STUN 服务器（可多个，逗号分隔）', l_turn:'TURN 服务器（可选，含账号密码）',
+    foot1:'单文件、无后端、不上传任何数据。诊断结果只留在你浏览器里。',
+    foot2:'NAT 类型为经验推断，不是 RFC 3489 正式判定。',
+    k_browser:'浏览器', k_platform:'平台', k_secure:'安全上下文', k_ua:'UA',
+    yes:'是', no:'否（麦克风会被拒）',
+    mic_ok:'已获得麦克风：', mic_denied:'被拒绝：', mic_nodev:'没有设备：', mic_other:'失败：',
+    play_ok:'已播放 300ms 测试音；如果没听见，检查系统静音、音量或蓝牙耳机。',
+    play_fail:'播放失败：',
+    ice_running:'收集中…', ice_none:'一个候选都没有：STUN 全不可达，或网络封了 UDP。',
+    ice_host:'host（内网）', ice_srflx:'srflx（公网映射）', ice_relay:'relay（中继）',
+    ice_time:'收集耗时', ice_nat:'NAT 推断', ice_verdict:'结论',
+    nat_open:'有公网映射且未检出对称特征，大概率可直连',
+    nat_sym:'只拿到内网地址：对称 NAT 或 UDP 被封，直连基本不可能，必须中继',
+    nat_relay:'中继可用，最差也能通话',
+    nat_mixed:'能拿到公网映射，但中继不可用：部分网络可直连',
+    serie_ready:'就绪', serie_run:'跑第 ', serie_of:' / ',
+    serie_done:'完成：', serie_succ:' 次拿到候选',
+    serie_avg:'平均耗时', serie_fail:'失败原因', serie_none:'—',
+    report_empty:'先跑一次 ICE 或连测。', copied:'已复制', copyfail:'复制失败，请手动选中',
+    codec_none:'当前浏览器不支持 getCapabilities',
+    running:'运行中…', done:'完成'
+  },
+  en:{
+    tagline:'One page that tells you why the call fails',
+    intro:'Mic, playback, ICE candidates, NAT type, codecs, success rate over repeated runs — one click runs it all. Copy the report and send it to whoever needs it.',
+    warnSecure:'⚠ Not a secure context (HTTPS or localhost). The browser will block the microphone. Open this page over https.',
+    t_env:'Environment', s_env:'Browser and runtime. The first thing to check when something fails.',
+    t_mic:'Microphone', s_mic:'Without mic permission the call is one-way, always.',
+    t_play:'Playback', s_play:'Hearing it is part of working. Plays a short tone and checks whether audio is muted or busy.',
+    t_ice:'Network & ICE', s_ice:'Gather candidates to see if direct media is possible and whether relay is needed. Empty means public STUN only.',
+    t_series:'Repeated runs', s_series:'One run means nothing — the route changes every time. Run it N times and look at the success rate.',
+    t_codec:'Codecs', s_codec:'Audio codecs the sender supports. A mismatch shows up as 488.',
+    t_report:'Report', s_report:'Copy this JSON and send it over. Far more useful than "it does not work here".',
+    btn_mic:'Check mic', btn_play:'Play test tone', btn_ice:'Run ICE', btn_series:'Run series',
+    btn_copy:'Copy report', btn_runall:'Run all',
+    l_stun:'STUN servers (comma separated)', l_turn:'TURN server (optional, with credentials)',
+    foot1:'Single file, no backend, nothing uploaded. Results stay in your browser.',
+    foot2:'NAT type here is an empirical guess, not a formal RFC 3489 test.',
+    k_browser:'Browser', k_platform:'Platform', k_secure:'Secure context', k_ua:'UA',
+    yes:'yes', no:'no (mic will be blocked)',
+    mic_ok:'Mic granted: ', mic_denied:'Denied: ', mic_nodev:'No device: ', mic_other:'Failed: ',
+    play_ok:'300ms tone played. If you heard nothing, check mute, volume, or a bluetooth headset.',
+    play_fail:'Playback failed: ',
+    ice_running:'gathering…', ice_none:'Zero candidates: all STUN unreachable, or UDP is blocked.',
+    ice_host:'host (local)', ice_srflx:'srflx (public)', ice_relay:'relay',
+    ice_time:'Gather time', ice_nat:'NAT guess', ice_verdict:'Verdict',
+    nat_open:'Public mapping present, no symmetric sign — direct media likely works',
+    nat_sym:'Only local addresses: symmetric NAT or UDP blocked. Direct media is out, relay required',
+    nat_relay:'Relay available — worst case still connects',
+    nat_mixed:'Public mapping but no relay: works on some networks only',
+    serie_ready:'ready', serie_run:'run ', serie_of:' / ',
+    serie_done:'done: ', serie_succ:' runs got candidates',
+    serie_avg:'avg time', serie_fail:'failures', serie_none:'—',
+    report_empty:'Run ICE or a series first.', copied:'copied', copyfail:'copy failed, select manually',
+    codec_none:'getCapabilities not supported in this browser',
+    running:'running…', done:'done'
+  }
+};
+var L = (function(){
+  try{ var s=localStorage.getItem('wcc-lang'); if(s==='en'||s==='zh') return s; }catch(e){}
+  return (navigator.language||'').toLowerCase().indexOf('zh')===0 ? 'zh' : 'en';
+})();
+function t(k){ return (T[L] && T[L][k]) || (T.zh[k] || k); }
+
+function applyLang(){
+  document.documentElement.lang = (L==='zh'?'zh-CN':'en');
+  document.getElementById('btnZh').classList.toggle('on', L==='zh');
+  document.getElementById('btnEn').classList.toggle('on', L==='en');
+  var els = document.querySelectorAll('[data-i18n]');
+  for(var i=0;i<els.length;i++){
+    var k = els[i].getAttribute('data-i18n');
+    if (T[L] && T[L][k] !== undefined) els[i].textContent = T[L][k];
+  }
+  renderEnv(); renderIce(lastIce); renderSerie(lastSerie); renderCodec();
+  if(!reportEl.value) reportEl.placeholder = t('report_empty');
+  updateMicTag(lastMic); updatePlayTag(lastPlay);
+}
+
+/* ---------- 状态 ---------- */
+var lastMic = null, lastPlay = null, lastIce = null, lastSerie = null;
+var reportEl = document.getElementById('report');
+
+/* ---------- 环境 ---------- */
+function browserName(){
+  var ua = navigator.userAgent;
+  if(/Edg\//.test(ua)) return 'Edge';
+  if(/OPR\//.test(ua)) return 'Opera';
+  if(/Chrome\//.test(ua) && !/Chromium/.test(ua)) return 'Chrome';
+  if(/Firefox\//.test(ua)) return 'Firefox';
+  if(/Safari\//.test(ua)) return 'Safari';
+  return 'unknown';
+}
+function renderEnv(){
+  var box = document.getElementById('envBox');
+  if(!box) return;
+  var rows = [
+    [t('k_browser'), browserName() + ' · ' + (/Chrome|Firefox|Safari|Edge/.test(navigator.userAgent)?'':'?')],
+    [t('k_platform'), (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '—'],
+    [t('k_secure'), (window.isSecureContext ? t('yes') : t('no'))],
+    [t('k_ua'), navigator.userAgent]
+  ];
+  box.innerHTML = rows.map(function(r){
+    return '<div class="k">'+esc(r[0])+'</div><div class="v">'+esc(r[1])+'</div>';
+  }).join('');
+  var sw = document.getElementById('secureWarn');
+  sw.style.display = window.isSecureContext ? 'none' : 'block';
+}
+
+/* ---------- 麦克风 ---------- */
+function updateMicTag(st){
+  var el = document.getElementById('micTag');
+  if(!el) return;
+  el.className = 'tag ' + (st===null?'idle':(st.ok?'ok':'bad'));
+  el.textContent = st===null?'—':(st.ok?'OK':'FAIL');
+}
+document.getElementById('micBtn').addEventListener('click', function(){
+  var msg = document.getElementById('micMsg');
+  msg.textContent = t('running');
+  var btn = this; btn.disabled = true;
+  var to = setTimeout(function(){ msg.textContent = t('mic_other')+'timeout'; btn.disabled=false; }, 9000);
+
+  navigator.mediaDevices.getUserMedia({audio:true})
+    .then(function(stream){
+      clearTimeout(to);
+      var track = stream.getAudioTracks()[0];
+      var label = track ? track.label : '—';
+      var st = {ok:true, label:label, settings: track && track.getSettings ? track.getSettings() : {}};
+      lastMic = st;
+      updateMicTag(st);
+      msg.textContent = t('mic_ok') + label;
+      stream.getTracks().forEach(function(x){ x.stop(); });
+      btn.disabled = false;
+      if(window.__wccCollect) window.__wccCollect('mic', st);
+    })
+    .catch(function(err){
+      clearTimeout(to);
+      var st = {ok:false, name:err.name, message:err.message};
+      lastMic = st;
+      updateMicTag(st);
+      var prefix = err.name==='NotAllowedError' ? t('mic_denied')
+                 : err.name==='NotFoundError' ? t('mic_nodev') : t('mic_other');
+      msg.textContent = prefix + err.name + (err.message ? ' · '+err.message : '');
+      btn.disabled = false;
+      if(window.__wccCollect) window.__wccCollect('mic', st);
+    });
+});
+
+/* ---------- 播放 ---------- */
+function updatePlayTag(st){
+  var el = document.getElementById('playTag');
+  if(!el) return;
+  el.className = 'tag ' + (st===null?'idle':(st.ok?'ok':'bad'));
+  el.textContent = st===null?'—':(st.ok?'OK':'FAIL');
+}
+document.getElementById('playBtn').addEventListener('click', function(){
+  var msg = document.getElementById('playMsg');
+  var Ctx = window.AudioContext || window.webkitAudioContext;
+  if(!Ctx){ msg.textContent = t('play_fail')+'AudioContext unavailable'; return; }
+  try{
+    var ctx = new Ctx();
+    var osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type='sine'; osc.frequency.value=660; g.gain.value=0.12;
+    osc.connect(g); g.connect(ctx.destination);
+    var t0 = ctx.currentTime;
+    osc.start(t0); osc.stop(t0+0.3);
+    lastPlay = {ok:true, state:ctx.state};
+    updatePlayTag(lastPlay);
+    msg.textContent = t('play_ok');
+    setTimeout(function(){ try{ctx.close();}catch(e){} }, 600);
+    if(window.__wccCollect) window.__wccCollect('play', lastPlay);
+  }catch(e){
+    lastPlay = {ok:false, name:e.name, message:e.message};
+    updatePlayTag(lastPlay);
+    msg.textContent = t('play_fail') + e.message;
+    if(window.__wccCollect) window.__wccCollect('play', lastPlay);
+  }
+});
+
+/* ---------- ICE ---------- */
+function parseIceServers(){
+  var stun = (document.getElementById('stunIn').value||'').split(',').map(function(s){return s.trim();}).filter(Boolean);
+  var turnRaw = (document.getElementById('turnIn').value||'').trim();
+  var servers = stun.map(function(u){ return {urls:u}; });
+  if(turnRaw){
+    var parts = turnRaw.split('|').map(function(s){return s.trim();});
+    var obj = {urls: parts[0]};
+    if(parts[1]) obj.username = parts[1];
+    if(parts[2]) obj.credential = parts[2];
+    servers.push(obj);
+  }
+  return servers;
+}
+
+function iceOnce(){
+  return new Promise(function(resolve){
+    var res = {ok:false, host:0, srflx:0, relay:0, ms:0, err:null, types:{}};
+    if(!window.RTCPeerConnection){ res.err='RTCPeerConnection unavailable'; return resolve(res); }
+    var pc;
+    try{ pc = new RTCPeerConnection({iceServers: parseIceServers(), iceCandidatePoolSize:0}); }
+    catch(e){ res.err = e.message; return resolve(res); }
+
+    var t0 = performance.now();
+    var timer = setTimeout(function(){ finish(); }, 8000);
+
+    function finish(){
+      if(res.__done) return; res.__done = true;
+      clearTimeout(timer);
+      res.ms = Math.round(performance.now() - t0);
+      res.ok = (res.host + res.srflx + res.relay) > 0;
+      try{ pc.close(); }catch(e){}
+      resolve(res);
+    }
+
+    pc.onicecandidate = function(e){
+      if(!e.candidate){ finish(); return; }
+      var c = e.candidate, type = c.type || '?', proto = c.protocol || '?';
+      res.types[type] = (res.types[type]||0) + 1;
+      if(type==='host') res.host++;
+      else if(type==='srflx') res.srflx++;
+      else if(type==='relay') res.relay++;
+      if(proto && proto!=='udp'){ res.udp_blocked_hint = true; }
+    };
+    pc.onicegatheringstatechange = function(){
+      if(pc.iceGatheringState==='complete') finish();
+    };
+
+    try{ pc.addTransceiver ? pc.addTransceiver('audio', {direction:'recvonly'}) : pc.createOffer(); }catch(e){}
+
+    pc.createOffer().then(function(off){
+      return pc.setLocalDescription(off);
+    }).catch(function(e){ res.err = e.message; finish(); });
+  });
+}
+
+function natVerdict(r){
+  if(!r || !r.ok) return {level:'bad', text:t('nat_sym')};
+  if(r.relay>0) return {level:'ok', text:t('nat_relay')};
+  if(r.srflx>0) return {level:'warn', text:t('nat_mixed')};
+  return {level:'bad', text:t('nat_sym')};
+}
+
+function renderIce(r){
+  var box = document.getElementById('iceBox'), tag = document.getElementById('iceTag');
+  if(!box) return;
+  if(!r){ box.innerHTML=''; if(tag){tag.className='tag idle'; tag.textContent='—';} return; }
+  var v = natVerdict(r);
+  if(tag){ tag.className='tag '+v.level; tag.textContent = v.level==='ok'?'OK':(v.level==='warn'?'PARTIAL':'FAIL'); }
+  var rows = [
+    [t('ice_host'), r.host],
+    [t('ice_srflx'), r.srflx],
+    [t('ice_relay'), r.relay],
+    [t('ice_time'), r.ms + ' ms'],
+    [t('ice_verdict'), (r.ok? v.text : t('ice_none'))]
+  ];
+  box.innerHTML = rows.map(function(x){
+    return '<div class="k">'+esc(x[0])+'</div><div class="v">'+esc(String(x[1]))+'</div>';
+  }).join('');
+  if(r.err) box.innerHTML += '<div class="k">err</div><div class="v" style="color:var(--bad)">'+esc(r.err)+'</div>';
+}
+
+document.getElementById('iceBtn').addEventListener('click', function(){
+  var msg = document.getElementById('iceMsg'), btn = this;
+  msg.textContent = t('ice_running'); btn.disabled = true;
+  iceOnce().then(function(r){
+    lastIce = r; renderIce(r);
+    msg.textContent = t('done') + ' · ' + r.ms + 'ms';
+    btn.disabled = false;
+    if(window.__wccCollect) window.__wccCollect('ice', r);
+    buildReport();
+  });
+});
+
+/* ---------- 连测 ---------- */
+function renderSerie(s){
+  var tag = document.getElementById('serieTag'), wrap = document.getElementById('serieTableWrap');
+  if(!tag) return;
+  if(!s){ tag.className='tag idle'; tag.textContent='—'; wrap.innerHTML=''; return; }
+  var rate = s.total ? Math.round(s.okRuns/s.total*100) : 0;
+  tag.className = 'tag ' + (rate>=90?'ok':(rate>=60?'warn':'bad'));
+  tag.textContent = rate + '%';
+  var rows = s.runs.map(function(r,i){
+    return '<tr><td>'+(i+1)+'</td><td>'+(r.ok?'OK':'FAIL')+'</td><td>'+r.ms+' ms</td>'+
+           '<td>h'+r.host+' s'+r.srflx+' r'+r.relay+'</td><td>'+esc(r.err||'—')+'</td></tr>';
+  }).join('');
+  wrap.innerHTML = '<table><thead><tr><th>#</th><th>result</th><th>ms</th><th>cand</th><th>err</th></tr></thead><tbody>'+rows+'</tbody></table>' +
+    '<div class="mono" style="margin-top:8px;color:var(--tx2)">'+esc(t('serie_done'))+s.okRuns+'/'+s.total+' · '+esc(t('serie_avg'))+' '+s.avgMs+' ms</div>';
+}
+
+document.getElementById('serieBtn').addEventListener('click', function(){
+  var n = parseInt(document.getElementById('timesIn').value,10) || 10;
+  var btn = this, msg = document.getElementById('serieMsg'), bar = document.getElementById('serieBar');
+  btn.disabled = true;
+  var s = {total:n, okRuns:0, runs:[], avgMs:0};
+  var i = 0, totalMs = 0;
+  function next(){
+    if(i>=n){
+      s.avgMs = Math.round(totalMs/n);
+      lastSerie = s; renderSerie(s); buildReport();
+      msg.textContent = t('serie_done') + s.okRuns + '/' + n;
+      btn.disabled = false;
+      return;
+    }
+    msg.textContent = t('serie_run') + (i+1) + t('serie_of') + n;
+    bar.style.width = Math.round(i/n*100) + '%';
+    iceOnce().then(function(r){
+      r.i = i;
+      s.runs.push(r); if(r.ok) s.okRuns++;
+      totalMs += r.ms;
+      i++;
+      setTimeout(next, 150);
+    });
+  }
+  next();
+});
+
+/* ---------- 编码 ---------- */
+function renderCodec(){
+  var box = document.getElementById('codecBox');
+  if(!box) return;
+  var list = [];
+  try{
+    if(RTCRtpSender && RTCRtpSender.getCapabilities){
+      var caps = RTCRtpSender.getCapabilities('audio');
+      if(caps && caps.codecs) caps.codecs.forEach(function(c){ if(c.mimeType) list.push(c.mimeType.replace('audio/','')); });
+    }
+  }catch(e){}
+  box.textContent = list.length ? list.join(' · ') : t('codec_none');
+}
+
+/* ---------- 报告 ---------- */
+function buildReport(){
+  var d = {
+    generatedAt: new Date().toISOString(),
+    browser: browserName(),
+    userAgent: navigator.userAgent,
+    platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '',
+    secureContext: !!window.isSecureContext,
+    mic: lastMic,
+    playback: lastPlay,
+    ice: lastIce ? {ok:lastIce.ok, host:lastIce.host, srflx:lastIce.srflx, relay:lastIce.relay, ms:lastIce.ms, err:lastIce.err} : null,
+    iceVerdict: lastIce ? natVerdict(lastIce).text : null,
+    series: lastSerie ? {total:lastSerie.total, ok:lastSerie.okRuns, avgMs:lastSerie.avgMs,
+      failures: lastSerie.runs.filter(function(r){return !r.ok;}).map(function(r){return r.err||'no-candidates';})} : null
+  };
+  reportEl.value = JSON.stringify(d, null, 2);
+}
+window.__wccCollect = function(){ buildReport(); };
+
+document.getElementById('copyBtn').addEventListener('click', function(){
+  var msg = document.getElementById('copyMsg');
+  if(!reportEl.value) buildReport();
+  reportEl.select();
+  var done = function(){ msg.textContent = t('copied'); setTimeout(function(){msg.textContent='';},1500); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(reportEl.value).then(done).catch(function(){ msg.textContent = t('copyfail'); });
+  }else{
+    try{ document.execCommand('copy'); done(); }catch(e){ msg.textContent = t('copyfail'); }
+  }
+});
+
+document.getElementById('runAll').addEventListener('click', function(){
+  var btn = this; btn.disabled = true;
+  document.getElementById('micBtn').click();
+  setTimeout(function(){ document.getElementById('playBtn').click(); }, 900);
+  setTimeout(function(){ document.getElementById('iceBtn').click(); }, 1600);
+  setTimeout(function(){ btn.disabled = false; }, 7000);
+});
+
+/* ---------- 语言按钮 ---------- */
+document.getElementById('btnZh').addEventListener('click', function(){
+  L='zh'; try{localStorage.setItem('wcc-lang','zh');}catch(e){} applyLang();
+});
+document.getElementById('btnEn').addEventListener('click', function(){
+  L='en'; try{localStorage.setItem('wcc-lang','en');}catch(e){} applyLang();
+});
+
+/* ---------- 工具 ---------- */
+function esc(s){
+  return String(s==null?'':s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+/* ---------- 启动 ---------- */
+applyLang();
+buildReport();
+})();
+</script>
+</body>
+</html>
